@@ -1241,7 +1241,7 @@ function drawMorayEel(o){const {x,y,w,h}=o;ctx.save();ctx.translate(x,y);ctx.sca
  ctx.strokeStyle='#152922';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(w*.30,h*.10);ctx.lineTo(w*.48,h*.12+Math.sin(t*5+o.phase)*3);ctx.stroke();ctx.restore();}
 function drawSwimmingTrident(o){const {x,y,w,h}=o;ctx.save();ctx.translate(x,y);ctx.strokeStyle='#5e3b19';ctx.lineWidth=13;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(w*.40,0);ctx.lineTo(-w*.31,0);ctx.stroke();ctx.strokeStyle='#d4aa52';ctx.lineWidth=8;ctx.beginPath();ctx.moveTo(w*.40,0);ctx.lineTo(-w*.31,0);ctx.stroke();
  ctx.fillStyle='#f4d68b';ctx.strokeStyle='#7c531d';ctx.lineWidth=2;for(let i=-1;i<=1;i++){let yy=i*h*.24;ctx.beginPath();ctx.moveTo(-w*.22,yy-5);ctx.lineTo(-w*.48,yy);ctx.lineTo(-w*.22,yy+5);ctx.closePath();ctx.fill();ctx.stroke();}ctx.strokeStyle='#dbb96a';ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(-w*.22,-h*.24);ctx.lineTo(-w*.20,h*.24);ctx.stroke();ctx.fillStyle='#76e6e4';ctx.shadowColor='#8ffff8';ctx.shadowBlur=13;ctx.beginPath();ctx.arc(w*.02,0,5,0,7);ctx.fill();ctx.restore();}
-function drawStalactiteNetSkin(o){
+function drawStalactiteNetSkin(o,ctx=fishingGearMainContext){
  const {x,w,h}=o;ctx.save();ctx.lineJoin='round';
  const g=ctx.createLinearGradient(x-w*.46,0,x+w*.46,h*.96);g.addColorStop(0,'#9aafbb');g.addColorStop(.45,'#536b81');g.addColorStop(1,'#233d59');
  ctx.fillStyle=g;ctx.strokeStyle='#b8d1df';ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(x-w*.46,0);ctx.lineTo(x+w*.46,0);ctx.lineTo(x,h*.96);ctx.closePath();ctx.fill();ctx.stroke();
@@ -1250,20 +1250,27 @@ function drawStalactiteNetSkin(o){
  for(let i=0;i<5;i++){const py=(t*19+i*41)%Math.max(1,h*.94);ctx.fillStyle='#c7faff99';ctx.beginPath();ctx.arc(x+Math.sin(i*13+t)*w*.1,py,1.7,0,7);ctx.fill();}ctx.restore();}
 
 // Mobile V5: rasterize static fishing gear once, then composite at fractional positions.
+const gearTests={thick:false,cache:false,direct:false,snap:false,rect:false};
 const fishingGearSprites=new WeakMap();
 const fishingGearMainContext=ctx;
 function drawObstacle(o,paintContext=fishingGearMainContext,buildingGearSprite=false){
- const ctx=paintContext;
- if(!buildingGearSprite && !debug && miniBossMobile() && (o.type==='hook'||(o.type==='net'&&riverStage()!==2))){
+ const gearOriginal=o;
+ const gear=o.type==='hook'||o.type==='net';
+ if(gear&&!buildingGearSprite){
+   if(gearTests.snap){const m=paintContext.getTransform();const scale=Math.abs(m.a)||1;o={...o,x:(Math.round(o.x*scale+m.e)-m.e)/scale};}
+   if(gearTests.rect){paintContext.save();paintContext.fillStyle='#e8e5d7';const width=o.type==='hook'?12:o.w*.92;const bottom=o.type==='hook'?o.y+8:riverStage()===2?o.h*.96:o.y+o.h*.48;paintContext.fillRect(o.x-width/2,0,width,bottom);paintContext.restore();return;}
+ }
+ const ctx=gear&&gearTests.thick?new Proxy(paintContext,{get(target,key){const v=target[key];return typeof v==='function'?v.bind(target):v;},set(target,key,value){target[key]=key==='lineWidth'?value*3:value;return true;}}):paintContext;
+ if(!buildingGearSprite && !debug && !gearTests.direct && (gearTests.cache||miniBossMobile()) && (o.type==='hook'||(o.type==='net'&&riverStage()!==2))){
    const world=riverStage(), density=Math.max(2,Math.min(3,window.devicePixelRatio||1));
-   const half=Math.ceil(Math.max(o.w*.5+16,32));
-   const height=Math.ceil(Math.max(1,o.y+(o.type==='net'?o.h*.5+20:24)));
-   const key=[world,density,o.y,o.w,o.h,half,height].join(':');
-   let sprite=fishingGearSprites.get(o);
+   const half=Math.ceil(Math.max(o.w*.5+(gearTests.thick?32:16),gearTests.thick?48:32));
+   const height=Math.ceil(Math.max(1,o.y+(o.type==='net'?o.h*.5+(gearTests.thick?32:20):gearTests.thick?36:24)));
+   const key=[world,density,o.y,o.w,o.h,half,height,gearTests.thick].join(':');
+   let sprite=fishingGearSprites.get(gearOriginal);
    if(!sprite||sprite.key!==key){
      const image=document.createElement('canvas');image.width=2*half*density;image.height=height*density;
      const painter=image.getContext('2d');
-     if(painter){painter.setTransform(density,0,0,density,0,0);drawObstacle({...o,x:half},painter,true);sprite={key,image};fishingGearSprites.set(o,sprite);}
+     if(painter){painter.setTransform(density,0,0,density,0,0);drawObstacle({...o,x:half},painter,true);sprite={key,image};fishingGearSprites.set(gearOriginal,sprite);}
    }
    if(sprite){ctx.save();ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(sprite.image,o.x-half,0,2*half,height);ctx.restore();return;}
  }
@@ -1276,7 +1283,7 @@ function drawObstacle(o,paintContext=fishingGearMainContext,buildingGearSprite=f
  if(o.type==='log' && skinWorld===1){drawPikeLogSkin(o);if(debug)for(const shape of shapes(o))drawDebugShape(shape);return;}
  if(o.type==='log' && skinWorld===2){drawSerpentLogSkin(o);if(debug)for(const shape of shapes(o))drawDebugShape(shape);return;}
  if(o.type==='log' && skinWorld===3){drawTridentLogSkin(o);if(debug)for(const shape of shapes(o))drawDebugShape(shape);return;}
- if(o.type==='net' && skinWorld===2){drawStalactiteNetSkin(o);if(debug)for(const shape of shapes(o))drawDebugShape(shape);return;}
+ if(o.type==='net' && skinWorld===2){drawStalactiteNetSkin(o,ctx);if(debug)for(const shape of shapes(o))drawDebugShape(shape);return;}
  // Environmental skins use existing object positions and bounding geometry.
  const world=riverStage();
  if(world>0 && ['log','weed','net'].includes(o.type)){
@@ -2624,15 +2631,19 @@ function update(dt){if(state!=='playing'||paused)return;t+=dt;if(levelIntroTime>
 const diag=(()=>{
  const panel=document.createElement('section');panel.id='srDiagnostics';panel.hidden=true;
  const categories=[['perf','Performance monitor'],['obs','Obstacle movement tracking'],['boxes','Collision hitboxes'],['touch','Touch response'],['combat','Boss and projectile tracking'],['video','Cutscene playback'],['audio','Music and audio'],['display','Mobile display information'],['errors','Error and stability logging']];
- panel.innerHTML=`<h2>Developer Diagnostics</h2><p>Select what to monitor · local only</p><div class="diagOptions">${categories.map(([k,n])=>`<label><span>${n}</span><input type="checkbox" id="diag_${k}"></label>`).join('')}</div><label><span>Live summary while playing</span><input type="checkbox" id="diagLive"></label><div class="diagActions"><button id="diagRecord">Start recording</button><button id="diagStop">Stop recording</button><button id="diagView">View results</button><button id="diagCopy">Copy report</button><button id="diagReset">Reset data</button><button id="diagClose">Close / play</button></div><div id="diagResults" hidden></div><textarea id="diagReport" hidden readonly></textarea><p id="diagStatus" role="status"></p>`;
+ panel.innerHTML=`<h2>Developer Diagnostics</h2><p>Select what to monitor · local only</p><div class="diagOptions">${categories.map(([k,n])=>`<label><span>${n}</span><input type="checkbox" id="diag_${k}"></label>`).join('')}</div><label><span>Live summary while playing</span><input type="checkbox" id="diagLive"></label><h2 style="margin-top:16px">Hook / net rendering tests</h2><p>All off = original V7.8. Test one option at a time. Collision and movement are unchanged. Cache applies to ordinary fishing gear, not animated cavern stalactites.</p>${[["thick","Triple stroke thickness"],["cache","Force cached sprites"],["direct","Force direct drawing"],["snap","Snap to canvas pixels"],["rect","Solid rectangles"]].map(([k,n])=>`<label><span>${n}</span><input type="checkbox" id="gear_${k}"></label>`).join('')}<button id="gearReset">Reset rendering tests</button><div class="diagActions"><button id="diagRecord">Start recording</button><button id="diagStop">Stop recording</button><button id="diagView">View results</button><button id="diagCopy">Copy report</button><button id="diagReset">Reset data</button><button id="diagClose">Close / play</button></div><div id="diagResults" hidden></div><textarea id="diagReport" hidden readonly></textarea><p id="diagStatus" role="status"></p>`;
 
  document.body.append(panel);const css=document.createElement('style');css.textContent=`#srDiagnostics{position:fixed;z-index:99999;inset:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));overflow:auto;background:#102631;color:#fff;padding:16px;border:1px solid #7bbac9;border-radius:12px;font:14px system-ui;touch-action:pan-y;user-select:text;-webkit-user-select:text}#srDiagnostics[hidden]{display:none}#srDiagnostics label{display:block;margin:12px 0}#srDiagnostics button{margin:5px 0;padding:10px;color:#123;background:#ffe4a2;border:0;border-radius:6px;font-weight:bold}#srDiagnostics pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px monospace}#diagHud{position:absolute;z-index:90;top:32%;left:4px;pointer-events:none;background:#001c29bb;color:#fff;font:11px monospace;padding:5px;border-radius:4px}#diagHud[hidden]{display:none}`;css.textContent+=`#srDiagnostics{box-sizing:border-box;overscroll-behavior:contain; -webkit-overflow-scrolling:touch}#srDiagnostics h2{color:#ffe4a2;margin:0 0 8px}#srDiagnostics label{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;margin:0;border-bottom:1px solid #36505e}#srDiagnostics input[type=checkbox]{appearance:none;-webkit-appearance:none;width:42px;height:24px;flex:none;border-radius:20px;background:#52636e;position:relative;margin:0}#srDiagnostics input[type=checkbox]:before{content:'';position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:white}#srDiagnostics input:checked{background:#268b72}#srDiagnostics input:checked:before{left:21px}#srDiagnostics .diagActions{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:12px}#srDiagnostics button{min-height:44px;margin:0}#srDiagnostics button:disabled{opacity:.45}#srDiagnostics #diagResults{margin-top:14px;line-height:1.5}#srDiagnostics textarea{width:100%;height:100px;box-sizing:border-box}#srDiagnostics [hidden]{display:none!important}`;document.head.append(css);
  const hud=document.createElement('div');hud.id='diagHud';hud.hidden=true;document.getElementById('wrap').append(hud);
  const button=document.createElement('button');button.type='button';button.textContent='Diagnostics';document.getElementById('toolbar').append(button);
  const $=id=>document.getElementById(id);const enabled=k=>$('diag_'+k).checked;let active=false,started=0,elapsed=0,prev=0,mark=0,drawMark=0,lastUI=0,old=new Map(),shotOld=new Map(),stats={},events=[],phase='',hp=null,pending=null,peak=0,frames=0,media=new WeakMap(),savedDebug=null;
+ function resetGear(){for(const k of Object.keys(gearTests)){gearTests[k]=false;$('gear_'+k).checked=false;}}
+ for(const k of Object.keys(gearTests))$('gear_'+k).onchange=()=>{gearTests[k]=$('gear_'+k).checked;if(gearTests[k]&&(k==='cache'||k==='direct')){const other=k==='cache'?'direct':'cache';gearTests[other]=false;$('gear_'+other).checked=false;}};
+ $('gearReset').onclick=resetGear;
+ developerToggle.addEventListener('click',()=>{if(!document.body.classList.contains('developer-mode'))resetGear();});
  function stat(k,v){const cat=/^(frame |slow frame|update and|canvas draw|active obstacles)/.test(k)?'perf':/dx\/frame|units\/sec/.test(k)?'obs':/^input/.test(k)?'touch':/^video|^VIDEO/.test(k)?'video':/^AUDIO/.test(k)?'audio':'combat';if(!enabled(cat)||!Number.isFinite(v))return;const a=stats[k]||(stats[k]={n:0,sum:0,min:Infinity,max:-Infinity,sq:0});a.n++;a.sum+=v;a.sq+=v*v;a.min=Math.min(a.min,v);a.max=Math.max(a.max,v);}
  function event(k,v){if(active&&enabled(k.startsWith('VIDEO')?'video':k.startsWith('AUDIO')?'audio':k==='boss HP'?'combat':k==='phase'?'video':'errors')&&events.length<300)events.push({s:+((performance.now()-started)/1000).toFixed(2),event:k,detail:String(v).slice(0,180)});}
- function report(){const r={version:'Fishy Knight Mobile V7.8',frameRatePolicy:'Uncapped browser requestAnimationFrame',observedGameplayCallbackFPS:stats['frame ms']?.sum>0?+(1000*stats['frame ms'].n/stats['frame ms'].sum).toFixed(2):null,recording:active,seconds:+((active?performance.now()-started:elapsed)/1000).toFixed(1),frames,peakObstacles:peak,display:{viewport:[innerWidth,innerHeight],canvas:[canvas.width,canvas.height],logical:[W,H],pixelRatio:devicePixelRatio,standalone:matchMedia('(display-mode: standalone)').matches||navigator.standalone===true,visualViewport:window.visualViewport?[visualViewport.width,visualViewport.height]:null},metrics:{},events};for(const [k,a] of Object.entries(stats)){const mean=a.sum/a.n;r.metrics[k]={samples:a.n,mean:+mean.toFixed(3),min:+a.min.toFixed(3),max:+a.max.toFixed(3),sd:+Math.sqrt(Math.max(0,a.sq/a.n-mean*mean)).toFixed(3)};}if(!enabled('display'))delete r.display;return JSON.stringify(r,null,2);}
+ function report(){const r={version:'Fishy Knight Mobile V7.9 Experimental',renderTests:{...gearTests},frameRatePolicy:'Uncapped browser requestAnimationFrame',observedGameplayCallbackFPS:stats['frame ms']?.sum>0?+(1000*stats['frame ms'].n/stats['frame ms'].sum).toFixed(2):null,recording:active,seconds:+((active?performance.now()-started:elapsed)/1000).toFixed(1),frames,peakObstacles:peak,display:{viewport:[innerWidth,innerHeight],canvas:[canvas.width,canvas.height],logical:[W,H],pixelRatio:devicePixelRatio,standalone:matchMedia('(display-mode: standalone)').matches||navigator.standalone===true,visualViewport:window.visualViewport?[visualViewport.width,visualViewport.height]:null},metrics:{},events};for(const [k,a] of Object.entries(stats)){const mean=a.sum/a.n;r.metrics[k]={samples:a.n,mean:+mean.toFixed(3),min:+a.min.toFixed(3),max:+a.max.toFixed(3),sd:+Math.sqrt(Math.max(0,a.sq/a.n-mean*mean)).toFixed(3)};}if(!enabled('display'))delete r.display;return JSON.stringify(r,null,2);}
  function refresh(){const r=JSON.parse(report());$('diagRecord').disabled=active;$('diagStop').disabled=!active;$('diagStatus').textContent=active?'Recording in progress':'Not recording';const out=$('diagResults');if(!out.hidden){out.replaceChildren();const add=(t)=>{const p=document.createElement('div');p.textContent=t;out.append(p);};add('Session: '+r.seconds+' seconds · '+r.frames+' frames');if(r.metrics['frame ms'])add('Average FPS: '+(1000/r.metrics['frame ms'].mean).toFixed(1));for(const [k,v] of Object.entries(r.metrics))add(k+': avg '+v.mean+' · min '+v.min+' · max '+v.max+' · '+v.samples+' samples');if(r.display)add('Display: '+r.display.viewport.join(' × ')+' · pixel ratio '+r.display.pixelRatio);for(const e of r.events.slice(-20))add(e.s+'s · '+e.event+' · '+e.detail);if(!Object.keys(r.metrics).length&&!r.events.length)add('No samples yet. Select monitors and record while playing.');}}
  function stop(){if(active)elapsed=performance.now()-started;active=false;hud.hidden=true;refresh();}
  function reset(){stats={};events=[];old.clear();shotOld.clear();frames=peak=elapsed=prev=0;phase='';hp=null;pending=null;started=performance.now();refresh();}
